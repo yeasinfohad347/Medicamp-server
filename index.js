@@ -1,7 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
-const { MongoClient, ServerApiVersion } = require("mongodb");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const app = express();
 const port = process.env.PORT || 3000;
 
@@ -31,6 +31,13 @@ async function run() {
     const db = client.db("MediCamp");
     const campsCollection = db.collection("AllCamp");
 
+    const participantCollection = client
+      .db("MediCamp")
+      .collection("participants");
+
+    const usersCollection=client.db("MediCamp").collection("users")  
+
+    //get popular camp data
     app.get("/popular-camps", async (req, res) => {
       try {
         const result = await campsCollection
@@ -43,6 +50,91 @@ async function run() {
         res.status(500).send({ message: "Failed to load camps", error });
       }
     });
+
+    // app.get("/available-camps", async (req, res) => {
+    //   try {
+    //     const result = await campsCollection.find().toArray();
+
+    //     res.send(result);
+    //   } catch (error) {
+    //     console.error("Failed to fetch available camps:", error);
+    //     res
+    //       .status(500)
+    //       .send({ message: "Failed to load available camps", error });
+    //   }
+    // });
+
+    // app.get("/camps/:id", async (req, res) => {
+    //   try {
+    //     const campId = req.params.id;
+    //     const camp = await campsCollection.findOne({
+    //       _id: new ObjectId(campId),
+    //     });
+    //     if (!camp) return res.status(404).send({ message: "Camp not found" });
+    //     res.send(camp);
+    //   } catch (error) {
+    //     console.error(error);
+    //     res.status(500).send({ message: "Server error" });
+    //   }
+    // });
+
+    // app.post("/participants", async (req, res) => {
+    //   try {
+    //     const participant = req.body;
+
+    //     // Optionally, validate data here before inserting
+
+    //     const result = await participantCollection.insertOne(participant);
+    //     res.send({ success: true, insertedId: result.insertedId });
+    //   } catch (error) {
+    //     console.error(error);
+    //     res.status(500).send({ message: "Failed to register participant" });
+    //   }
+    // });
+
+    // //save user on DB
+
+    // app.put("/users/:email", async (req, res) => {
+    //   const email = req.params.email;
+    //   const user = req.body;
+
+    //   const query = { email };
+    //   const options = { upsert: true };
+    //   const updateDoc = {
+    //     $set: {
+    //       name: user.name,
+    //       photoURL: user.photoURL,
+    //       role: user.role || "user", // default 'user'
+    //     },
+    //   };
+
+    //   const result = await usersCollection.updateOne(query, updateDoc, options);
+    //   res.send(result);
+    // });
+
+    // app.patch("/camps/increment/:id", async (req, res) => {
+    //   try {
+    //     const campId = req.params.id;
+
+    //     const result = await campsCollection.updateOne(
+    //       { _id: new ObjectId(campId) },
+    //       { $inc: { participantCount: 1 } }
+    //     );
+
+    //     if (result.modifiedCount === 0) {
+    //       return res
+    //         .status(404)
+    //         .send({ message: "Camp not found or count not updated" });
+    //     }
+
+    //     res.send({ success: true });
+    //   } catch (error) {
+    //     console.error(error);
+    //     res
+    //       .status(500)
+    //       .send({ message: "Failed to increment participant count" });
+    //   }
+    // });
 
     await client.connect();
     // Send a ping to confirm a successful connection
