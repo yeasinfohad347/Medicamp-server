@@ -78,19 +78,19 @@ async function run() {
       }
     });
 
-    // app.post("/participants", async (req, res) => {
-    //   try {
-    //     const participant = req.body;
+    app.post("/participants", async (req, res) => {
+      try {
+        const participant = req.body;
 
-    //     // Optionally, validate data here before inserting
+        // Optionally, validate data here before inserting
 
-    //     const result = await participantCollection.insertOne(participant);
-    //     res.send({ success: true, insertedId: result.insertedId });
-    //   } catch (error) {
-    //     console.error(error);
-    //     res.status(500).send({ message: "Failed to register participant" });
-    //   }
-    // });
+        const result = await participantCollection.insertOne(participant);
+        res.send({ success: true, insertedId: result.insertedId });
+      } catch (error) {
+        console.error(error);
+        res.status(500).send({ message: "Failed to register participant" });
+      }
+    });
 
     // //save user on DB
 
