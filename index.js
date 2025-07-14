@@ -92,49 +92,49 @@ async function run() {
       }
     });
 
-    // //save user on DB
+    //save user on DB
 
-    // app.put("/users/:email", async (req, res) => {
-    //   const email = req.params.email;
-    //   const user = req.body;
+    app.put("/users/:email", async (req, res) => {
+      const email = req.params.email;
+      const user = req.body;
 
-    //   const query = { email };
-    //   const options = { upsert: true };
-    //   const updateDoc = {
-    //     $set: {
-    //       name: user.name,
-    //       photoURL: user.photoURL,
-    //       role: user.role || "user", // default 'user'
-    //     },
-    //   };
+      const query = { email };
+      const options = { upsert: true };
+      const updateDoc = {
+        $set: {
+          name: user.name,
+          photoURL: user.photoURL,
+          role: user.role || "user", // default 'user'
+        },
+      };
 
-    //   const result = await usersCollection.updateOne(query, updateDoc, options);
-    //   res.send(result);
-    // });
+      const result = await usersCollection.updateOne(query, updateDoc, options);
+      res.send(result);
+    });
 
-    // app.patch("/camps/increment/:id", async (req, res) => {
-    //   try {
-    //     const campId = req.params.id;
+    app.patch("/camps/increment/:id", async (req, res) => {
+      try {
+        const campId = req.params.id;
 
-    //     const result = await campsCollection.updateOne(
-    //       { _id: new ObjectId(campId) },
-    //       { $inc: { participantCount: 1 } }
-    //     );
+        const result = await campsCollection.updateOne(
+          { _id: new ObjectId(campId) },
+          { $inc: { participantCount: 1 } }
+        );
 
-    //     if (result.modifiedCount === 0) {
-    //       return res
-    //         .status(404)
-    //         .send({ message: "Camp not found or count not updated" });
-    //     }
+        if (result.modifiedCount === 0) {
+          return res
+            .status(404)
+            .send({ message: "Camp not found or count not updated" });
+        }
 
-    //     res.send({ success: true });
-    //   } catch (error) {
-    //     console.error(error);
-    //     res
-    //       .status(500)
-    //       .send({ message: "Failed to increment participant count" });
-    //   }
-    // });
+        res.send({ success: true });
+      } catch (error) {
+        console.error(error);
+        res
+          .status(500)
+          .send({ message: "Failed to increment participant count" });
+      }
+    });
 
     await client.connect();
     // Send a ping to confirm a successful connection
