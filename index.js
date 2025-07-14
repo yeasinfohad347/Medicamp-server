@@ -51,32 +51,32 @@ async function run() {
       }
     });
 
-    // app.get("/available-camps", async (req, res) => {
-    //   try {
-    //     const result = await campsCollection.find().toArray();
+    app.get("/available-camps", async (req, res) => {
+      try {
+        const result = await campsCollection.find().toArray();
 
-    //     res.send(result);
-    //   } catch (error) {
-    //     console.error("Failed to fetch available camps:", error);
-    //     res
-    //       .status(500)
-    //       .send({ message: "Failed to load available camps", error });
-    //   }
-    // });
+        res.send(result);
+      } catch (error) {
+        console.error("Failed to fetch available camps:", error);
+        res
+          .status(500)
+          .send({ message: "Failed to load available camps", error });
+      }
+    });
 
-    // app.get("/camps/:id", async (req, res) => {
-    //   try {
-    //     const campId = req.params.id;
-    //     const camp = await campsCollection.findOne({
-    //       _id: new ObjectId(campId),
-    //     });
-    //     if (!camp) return res.status(404).send({ message: "Camp not found" });
-    //     res.send(camp);
-    //   } catch (error) {
-    //     console.error(error);
-    //     res.status(500).send({ message: "Server error" });
-    //   }
-    // });
+    app.get("/camps/:id", async (req, res) => {
+      try {
+        const campId = req.params.id;
+        const camp = await campsCollection.findOne({
+          _id: new ObjectId(campId),
+        });
+        if (!camp) return res.status(404).send({ message: "Camp not found" });
+        res.send(camp);
+      } catch (error) {
+        console.error(error);
+        res.status(500).send({ message: "Server error" });
+      }
+    });
 
     // app.post("/participants", async (req, res) => {
     //   try {
