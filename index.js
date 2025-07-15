@@ -174,6 +174,26 @@ async function run() {
       }
     });
 
+    //admin profile update api
+    app.put("/users/:email", async (req, res) => {
+      const email = req.params.email;
+      const user = req.body;
+
+      const query = { email };
+      const updateDoc = {
+        $set: {
+          name: user.name,
+          photoURL: user.photoURL,
+          contact: user.contact,
+          role: user.role || "user",
+        },
+      };
+
+      const options = { upsert: true };
+      const result = await usersCollection.updateOne(query, updateDoc, options);
+      res.send(result);
+    });
+
     app.patch("/camps/increment/:id", async (req, res) => {
       try {
         const campId = req.params.id;
