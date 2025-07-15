@@ -240,24 +240,24 @@ async function run() {
       res.send(result);
     });
 
-    // Update a specific camp
-    // app.put("/update-camp/:id", async (req, res) => {
-    //   const campId = req.params.id;
-    //   const updatedCamp = req.body;
+    Update a specific camp
+    app.put("/update-camp/:id", async (req, res) => {
+      const campId = req.params.id;
+      const updatedCamp = req.body;
 
-    //   delete updatedCamp._id; // 🔥 Ensure _id is not included (double-check)
+      delete updatedCamp._id; // 🔥 Ensure _id is not included (double-check)
 
-    //   try {
-    //     const result = await campsCollection.updateOne(
-    //       { _id: new ObjectId(campId) },
-    //       { $set: updatedCamp }
-    //     );
-    //     res.send(result);
-    //   } catch (err) {
-    //     console.error("Failed to update camp:", err);
-    //     res.status(500).send({ error: "Failed to update camp" });
-    //   }
-    // });
+      try {
+        const result = await campsCollection.updateOne(
+          { _id: new ObjectId(campId) },
+          { $set: updatedCamp }
+        );
+        res.send(result);
+      } catch (err) {
+        console.error("Failed to update camp:", err);
+        res.status(500).send({ error: "Failed to update camp" });
+      }
+    });
 
     app.patch("/camps/increment/:id", async (req, res) => {
       try {
