@@ -35,7 +35,7 @@ async function run() {
       .db("MediCamp")
       .collection("participants");
 
-    const usersCollection=client.db("MediCamp").collection("users")  
+    const usersCollection = client.db("MediCamp").collection("users");
 
     //get popular camp data
     app.get("/popular-camps", async (req, res) => {
@@ -78,6 +78,46 @@ async function run() {
       }
     });
 
+    //get role
+    app.get("/users/:email", async (req, res) => {
+      const email = req.params.email;
+      const user = await usersCollection.findOne({ email });
+      res.send(user || {});
+    });
+
+    //for dashboard
+    // Organizer Stats Route
+    app.get("/admin-dashboard-stats", async (req, res) => {
+      const totalCamps = await campsCollection.countDocuments();
+      const totalParticipants = await participantCollection.countDocuments();
+      const totalRevenue = await participantCollection
+        .aggregate([{ $group: { _id: null, total: { $sum: "$campFees" } } }])
+        .toArray();
+
+      res.send({
+        totalCamps,
+        totalParticipants,
+        totalRevenue: totalRevenue[0]?.total || 0,
+      });
+    });
+
+    // User Stats Route
+    // app.get("/user-dashboard-stats", async (req, res) => {
+    //   const email = req.query.email;
+    //   const userCamps = await participantCollection.find({ email }).toArray();
+    //   const totalPayments = userCamps.reduce(
+    //     (sum, c) => sum + (c.campFees || 0),
+    //     0
+    //   );
+    //   const upcomingCamp = userCamps[0]?.campName || "None";
+
+    //   res.send({
+    //     totalRegistered: userCamps.length,
+    //     totalPayments,
+    //     upcomingCamp,
+    //   });
+    // });
+
     app.post("/participants", async (req, res) => {
       try {
         const participant = req.body;
@@ -99,17 +139,39 @@ async function run() {
       const user = req.body;
 
       const query = { email };
-      const options = { upsert: true };
-      const updateDoc = {
-        $set: {
-          name: user.name,
-          photoURL: user.photoURL,
-          role: user.role || "user", // default 'user'
-        },
-      };
 
-      const result = await usersCollection.updateOne(query, updateDoc, options);
-      res.send(result);
+      // Check if user already exists
+      const existingUser = await usersCollection.findOne(query);
+
+      if (existingUser) {
+        // Don't overwrite role if user already exists
+        const updateDoc = {
+          $set: {
+            name: user.name,
+            photoURL: user.photoURL,
+            // Do NOT update role here to avoid overwriting admin
+          },
+        };
+
+        const result = await usersCollection.updateOne(query, updateDoc);
+        return res.send(result);
+      } else {
+        // New user - set default role
+        const updateDoc = {
+          $set: {
+            name: user.name,
+            photoURL: user.photoURL,
+            role: user.role || "user",
+          },
+        };
+        const options = { upsert: true };
+        const result = await usersCollection.updateOne(
+          query,
+          updateDoc,
+          options
+        );
+        return res.send(result);
+      }
     });
 
     app.patch("/camps/increment/:id", async (req, res) => {
