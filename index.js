@@ -139,6 +139,22 @@ async function run() {
       }
     });
 
+    // Get registered camps by a specific participant
+    app.get("/participant/registered/:email", async (req, res) => {
+      const email = req.params.email;
+      try {
+        const registered = await participantCollection
+          .find({
+            participantEmail: email,
+          })
+          .toArray();
+        res.send(registered);
+      } catch (error) {
+        console.error("Failed to fetch analytics data:", error);
+        res.status(500).send({ error: "Server error" });
+      }
+    });
+
     app.post("/participants", async (req, res) => {
       try {
         const participant = req.body;
@@ -240,12 +256,12 @@ async function run() {
       res.send(result);
     });
 
-    Update a specific camp
+    //Update a specific camp
     app.put("/update-camp/:id", async (req, res) => {
       const campId = req.params.id;
       const updatedCamp = req.body;
 
-      delete updatedCamp._id; // 🔥 Ensure _id is not included (double-check)
+      delete updatedCamp._id;
 
       try {
         const result = await campsCollection.updateOne(
@@ -292,7 +308,6 @@ async function run() {
       res.send(result);
     });
 
-    
     app.delete("/participant/cancel/:id", async (req, res) => {
       const id = req.params.id;
 
@@ -309,7 +324,7 @@ async function run() {
       const deleteResult = await participantCollection.deleteOne({
         _id: new ObjectId(id),
       });
-      const campId=participant.campId;
+      const campId = participant.campId;
 
       // Step 3: Decrease participant count in the related camp
       const updateResult = await campsCollection.updateOne(
