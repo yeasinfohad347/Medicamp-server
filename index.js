@@ -284,13 +284,13 @@ async function run() {
     });
 
     // Delete a camp
-    // app.delete("/delete-camp/:campId", async (req, res) => {
-    //   const campId = req.params.campId;
-    //   const result = await campsCollection.deleteOne({
-    //     _id: new ObjectId(campId),
-    //   });
-    //   res.send(result);
-    // });
+    app.delete("/delete-camp/:campId", async (req, res) => {
+      const campId = req.params.campId;
+      const result = await campsCollection.deleteOne({
+        _id: new ObjectId(campId),
+      });
+      res.send(result);
+    });
 
     
     app.delete("/participant/cancel/:id", async (req, res) => {
