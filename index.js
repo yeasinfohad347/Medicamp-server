@@ -118,6 +118,27 @@ async function run() {
       });
     });
 
+    //get total camp by admin
+
+    app.get("/organizer-camps/:email", async (req, res) => {
+      const result = await campsCollection
+        .find({ email: req.params.email })
+        .toArray();
+      res.send(result);
+    });
+
+    // Get all registered camps for organizer's camps
+    app.get("/participant", async (req, res) => {
+      try {
+        const result = await participantCollection.find().toArray();
+        res.send(result);
+      } catch (err) {
+        res
+          .status(500)
+          .send({ message: "Failed to fetch registered camps", error: err });
+      }
+    });
+
     app.post("/participants", async (req, res) => {
       try {
         const participant = req.body;
@@ -130,6 +151,31 @@ async function run() {
         console.error(error);
         res.status(500).send({ message: "Failed to register participant" });
       }
+    });
+
+    app.post("/camps", async (req, res) => {
+      try {
+        const camp = req.body;
+
+        // Ensure participantCount starts at 0
+
+        const result = await campsCollection.insertOne(camp);
+
+        res.send({ success: true, insertedId: result.insertedId });
+      } catch (error) {
+        console.error("Failed to add camp:", error);
+        res.status(500).send({ success: false, message: "Server error" });
+      }
+    });
+
+    // PUT: Update confirmation status
+    app.put("/participant/confirm/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await participantCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { confirmationStatus: "confirmed" } }
+      );
+      res.send(result);
     });
 
     //save user on DB
@@ -194,6 +240,25 @@ async function run() {
       res.send(result);
     });
 
+    // Update a specific camp
+    // app.put("/update-camp/:id", async (req, res) => {
+    //   const campId = req.params.id;
+    //   const updatedCamp = req.body;
+
+    //   delete updatedCamp._id; // 🔥 Ensure _id is not included (double-check)
+
+    //   try {
+    //     const result = await campsCollection.updateOne(
+    //       { _id: new ObjectId(campId) },
+    //       { $set: updatedCamp }
+    //     );
+    //     res.send(result);
+    //   } catch (err) {
+    //     console.error("Failed to update camp:", err);
+    //     res.status(500).send({ error: "Failed to update camp" });
+    //   }
+    // });
+
     app.patch("/camps/increment/:id", async (req, res) => {
       try {
         const campId = req.params.id;
@@ -216,6 +281,46 @@ async function run() {
           .status(500)
           .send({ message: "Failed to increment participant count" });
       }
+    });
+
+    // Delete a camp
+    // app.delete("/delete-camp/:campId", async (req, res) => {
+    //   const campId = req.params.campId;
+    //   const result = await campsCollection.deleteOne({
+    //     _id: new ObjectId(campId),
+    //   });
+    //   res.send(result);
+    // });
+
+    
+    app.delete("/participant/cancel/:id", async (req, res) => {
+      const id = req.params.id;
+
+      // Step 1: Find the participant by ID
+      const participant = await participantCollection.findOne({
+        _id: new ObjectId(id),
+      });
+
+      if (!participant) {
+        return res.status(404).send({ error: "Participant not found" });
+      }
+
+      // Step 2: Delete the participant
+      const deleteResult = await participantCollection.deleteOne({
+        _id: new ObjectId(id),
+      });
+      const campId=participant.campId;
+
+      // Step 3: Decrease participant count in the related camp
+      const updateResult = await campsCollection.updateOne(
+        { _id: new ObjectId(campId) },
+        { $inc: { participantCount: -1 } }
+      );
+
+      res.send({
+        deleteResult,
+        updateResult,
+      });
     });
 
     await client.connect();
