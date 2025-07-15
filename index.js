@@ -102,21 +102,21 @@ async function run() {
     });
 
     // User Stats Route
-    // app.get("/user-dashboard-stats", async (req, res) => {
-    //   const email = req.query.email;
-    //   const userCamps = await participantCollection.find({ email }).toArray();
-    //   const totalPayments = userCamps.reduce(
-    //     (sum, c) => sum + (c.campFees || 0),
-    //     0
-    //   );
-    //   const upcomingCamp = userCamps[0]?.campName || "None";
+    app.get("/user-dashboard-stats", async (req, res) => {
+      const email = req.query.email;
+      const userCamps = await participantCollection.find({ email }).toArray();
+      const totalPayments = userCamps.reduce(
+        (sum, c) => sum + (c.campFees || 0),
+        0
+      );
+      const upcomingCamp = userCamps[0]?.campName || "None";
 
-    //   res.send({
-    //     totalRegistered: userCamps.length,
-    //     totalPayments,
-    //     upcomingCamp,
-    //   });
-    // });
+      res.send({
+        totalRegistered: userCamps.length,
+        totalPayments,
+        upcomingCamp,
+      });
+    });
 
     app.post("/participants", async (req, res) => {
       try {
