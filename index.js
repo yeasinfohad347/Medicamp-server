@@ -1,8 +1,10 @@
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
+const jwt = require("jsonwebtoken");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const app = express();
+const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 const port = process.env.PORT || 3000;
 
 //middleware
@@ -13,6 +15,21 @@ app.get("/", (req, res) => {
   res.send("Hello World!");
 });
 
+
+const verifyJWT = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader) return res.status(401).send({ message: "unauthorized" });
+
+  const token = authHeader.split(" ")[1];
+
+  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+    if (err) return res.status(403).send({ message: "forbidden" });
+
+    req.decoded = decoded;
+    next();
+  });
+};
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.8lttcwc.mongodb.net/${process.env.DB_NAME}?retryWrites=true&w=majority&appName=Cluster0`;
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
@@ -36,6 +53,9 @@ async function run() {
       .collection("participants");
 
     const usersCollection = client.db("MediCamp").collection("users");
+    const feedbackCollection = client
+      .db("MediCamp")
+      .collection("feedBackCollection");
 
     //get popular camp data
     app.get("/popular-camps", async (req, res) => {
@@ -64,7 +84,7 @@ async function run() {
       }
     });
 
-    app.get("/camps/:id", async (req, res) => {
+    app.get("/camps/:id",verifyJWT, async (req, res) => {
       try {
         const campId = req.params.id;
         const camp = await campsCollection.findOne({
@@ -79,7 +99,7 @@ async function run() {
     });
 
     //get role
-    app.get("/users/:email", async (req, res) => {
+    app.get("/users/:email",verifyJWT, async (req, res) => {
       const email = req.params.email;
       const user = await usersCollection.findOne({ email });
       res.send(user || {});
@@ -155,6 +175,55 @@ async function run() {
       }
     });
 
+    //get specific person info
+    app.get("/participant/profile/:email", async (req, res) => {
+      const email = req.params.email;
+      const user = await usersCollection.findOne({ email });
+      res.send(user);
+    });
+
+    // Get all registered camps for a participant
+    app.get("/registrations/:email", async (req, res) => {
+      const email = req.params.email;
+      const result = await participantCollection
+        .find({
+          participantEmail: email,
+        })
+        .toArray();
+      res.send(result);
+    });
+    //get certain camp info
+    app.get("/registration/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await participantCollection.findOne({
+        _id: new ObjectId(id),
+      });
+      res.send(result);
+    });
+
+    // POST /jwt
+    app.post("/jwt", (req, res) => {
+      const user = req.body; // expects: { email }
+      const token = jwt.sign(user, process.env.JWT_SECRET, {
+        expiresIn: "7d",
+      });
+      res.send({ token });
+    });
+
+    app.post("/create-payment-intent", async (req, res) => {
+      const { amount } = req.body; // in cents
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount,
+          currency: "usd",
+          // Optional: metadata, receipt_email, etc.
+        });
+        res.send({ clientSecret: paymentIntent.client_secret });
+      } catch (error) {
+        res.status(500).send({ error: error.message });
+      }
+    });
+
     app.post("/participants", async (req, res) => {
       try {
         const participant = req.body;
@@ -184,6 +253,74 @@ async function run() {
       }
     });
 
+    //feedback-collection
+
+    app.post("/feedbacks", async (req, res) => {
+      try {
+        const feedback = req.body;
+        const result = await feedbackCollection.insertOne(feedback);
+        res.send({ insertedId: result.insertedId });
+      } catch (error) {
+        res.status(500).send({ error: "Failed to save feedback" });
+      }
+    });
+
+    //update campinfo after succesfully paid
+    app.put("/registrations/:id", async (req, res) => {
+      const id = req.params.id;
+      const { transactionId } = req.body;
+
+      const result = await participantCollection.updateOne(
+        { _id: new ObjectId(id) },
+        {
+          $set: {
+            paymentStatus: "paid",
+            transactionId: transactionId, // will add this field to the document
+            confirmationStatus: "confirmed", // match your document's field name
+          },
+        }
+      );
+
+      res.send(result);
+    });
+
+    app.put("/participant/profile/:email", async (req, res) => {
+      const email = req.params.email;
+      const { name, image, contact } = req.body;
+
+      const result = await usersCollection.updateOne(
+        { email },
+        {
+          $set: {
+            name,
+            image,
+            contact,
+          },
+        }
+      );
+
+      res.send(result);
+    });
+
+    //update user info
+    app.put("/participant/profile/:email", async (req, res) => {
+      const email = req.params.email;
+      const { name, image, contact } = req.body;
+
+      const result = await usersCollection.updateOne(
+        { email },
+        {
+          $set: {
+            name,
+            image,
+            contact,
+          },
+        }
+      );
+
+      res.send(result);
+    });
+
     // PUT: Update confirmation status
     app.put("/participant/confirm/:id", async (req, res) => {
       const id = req.params.id;
@@ -202,36 +339,29 @@ async function run() {
 
       const query = { email };
 
-      // Check if user already exists
       const existingUser = await usersCollection.findOne(query);
 
       if (existingUser) {
-        // Don't overwrite role if user already exists
+        // Update existing user without touching role
         const updateDoc = {
           $set: {
             name: user.name,
             photoURL: user.photoURL,
-            // Do NOT update role here to avoid overwriting admin
+            contact: user.contact,
           },
         };
-
         const result = await usersCollection.updateOne(query, updateDoc);
         return res.send(result);
       } else {
-        // New user - set default role
-        const updateDoc = {
-          $set: {
-            name: user.name,
-            photoURL: user.photoURL,
-            role: user.role || "user",
-          },
+        // Create new user with default role if user doesn't exist
+        const newUser = {
+          name: user.name,
+          email: user.email,
+          photoURL: user.photoURL,
+          contact: user.contact,
+          role: "user", // default
         };
-        const options = { upsert: true };
-        const result = await usersCollection.updateOne(
-          query,
-          updateDoc,
-          options
-        );
+        const result = await usersCollection.insertOne(newUser);
         return res.send(result);
       }
     });
