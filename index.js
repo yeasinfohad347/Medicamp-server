@@ -15,21 +15,6 @@ app.get("/", (req, res) => {
   res.send("Hello World!");
 });
 
-
-const verifyJWT = (req, res, next) => {
-  const authHeader = req.headers.authorization;
-
-  if (!authHeader) return res.status(401).send({ message: "unauthorized" });
-
-  const token = authHeader.split(" ")[1];
-
-  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
-    if (err) return res.status(403).send({ message: "forbidden" });
-
-    req.decoded = decoded;
-    next();
-  });
-};
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.8lttcwc.mongodb.net/${process.env.DB_NAME}?retryWrites=true&w=majority&appName=Cluster0`;
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
@@ -57,6 +42,32 @@ async function run() {
       .db("MediCamp")
       .collection("feedBackCollection");
 
+    //custom middleware for jwt
+
+    const verifyJWT = (req, res, next) => {
+      const authHeader = req.headers.authorization;
+
+      if (!authHeader) return res.status(401).send({ message: "unauthorized" });
+
+      const token = authHeader.split(" ")[1];
+
+      jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+        if (err) return res.status(403).send({ message: "forbidden" });
+
+        req.decoded = decoded;
+        next();
+      });
+    };
+
+    const verifyAdmin = async (req, res, next) => {
+      const email = req.decoded.email;
+      const query = { email };
+      const user = await usersCollection.findOne(query);
+      if (!user || user.role !== "admin") {
+        return res.status(403).send({ message: "forbidden access" });
+      }
+      next();
+    };
     //get popular camp data
     app.get("/popular-camps", async (req, res) => {
       try {
@@ -84,7 +95,7 @@ async function run() {
       }
     });
 
-    app.get("/camps/:id",verifyJWT, async (req, res) => {
+    app.get("/camps/:id", verifyJWT, async (req, res) => {
       try {
         const campId = req.params.id;
         const camp = await campsCollection.findOne({
@@ -99,7 +110,7 @@ async function run() {
     });
 
     //get role
-    app.get("/users/:email",verifyJWT, async (req, res) => {
+    app.get("/users/:email", verifyJWT, async (req, res) => {
       const email = req.params.email;
       const user = await usersCollection.findOne({ email });
       res.send(user || {});
@@ -107,48 +118,92 @@ async function run() {
 
     //for dashboard
     // Organizer Stats Route
-    app.get("/admin-dashboard-stats", async (req, res) => {
-      const totalCamps = await campsCollection.countDocuments();
-      const totalParticipants = await participantCollection.countDocuments();
-      const totalRevenue = await participantCollection
-        .aggregate([{ $group: { _id: null, total: { $sum: "$campFees" } } }])
-        .toArray();
+    app.get(
+      "/admin-dashboard-stats",
+      verifyJWT,
+      verifyAdmin,
+      async (req, res) => {
+        try {
+          const totalCamps = await campsCollection.countDocuments();
 
-      res.send({
-        totalCamps,
-        totalParticipants,
-        totalRevenue: totalRevenue[0]?.total || 0,
-      });
-    });
+          // Count only paid participants
+          const totalParticipants = await participantCollection.countDocuments({
+            paymentStatus: "paid",
+          });
+
+          // Sum revenue only from paid participants
+          const totalRevenueAgg = await participantCollection
+            .aggregate([
+              { $match: { paymentStatus: "paid" } },
+              { $group: { _id: null, total: { $sum: "$campFee" } } },
+            ])
+            .toArray();
+
+          res.send({
+            totalCamps,
+            totalParticipants,
+            totalRevenue: totalRevenueAgg[0]?.total || 0,
+          });
+        } catch (error) {
+          res.status(500).send({ message: "Failed to fetch stats", error });
+        }
+      }
+    );
 
     // User Stats Route
-    app.get("/user-dashboard-stats", async (req, res) => {
+    app.get("/user-dashboard-stats", verifyJWT, async (req, res) => {
       const email = req.query.email;
-      const userCamps = await participantCollection.find({ email }).toArray();
-      const totalPayments = userCamps.reduce(
-        (sum, c) => sum + (c.campFees || 0),
-        0
-      );
-      const upcomingCamp = userCamps[0]?.campName || "None";
 
-      res.send({
-        totalRegistered: userCamps.length,
-        totalPayments,
-        upcomingCamp,
-      });
+      try {
+        const userCamps = await participantCollection
+          .find({ participantEmail: email })
+          .toArray();
+
+        // Only include paid registrations
+        const paidCamps = userCamps.filter(
+          (camp) => camp.paymentStatus === "paid"
+        );
+
+        // Total amount paid
+        const totalPayments = paidCamps.reduce(
+          (sum, c) => sum + (c.campFee || 0),
+          0
+        );
+
+        // Sort by date (if date field exists) to get upcoming camp
+        const sortedCamps = paidCamps.sort(
+          (a, b) => new Date(a.date) - new Date(b.date)
+        );
+
+        const upcomingCamp = sortedCamps[0]?.campName || "None";
+
+        res.send({
+          totalRegistered: paidCamps.length,
+          totalPayments,
+          upcomingCamp,
+        });
+      } catch (error) {
+        console.error("Error fetching user dashboard stats:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
     });
 
     //get total camp by admin
 
-    app.get("/organizer-camps/:email", async (req, res) => {
-      const result = await campsCollection
-        .find({ email: req.params.email })
-        .toArray();
-      res.send(result);
-    });
+    app.get(
+      "/organizer-camps/:email",
+      verifyJWT,
+      verifyAdmin,
+      async (req, res) => {
+        const result = await campsCollection
+          .find({ email: req.params.email })
+          .toArray();
+        res.send(result);
+      }
+    );
 
     // Get all registered camps for organizer's camps
-    app.get("/participant", async (req, res) => {
+    app.get("/participant", verifyJWT, async (req, res) => {
       try {
         const result = await participantCollection.find().toArray();
         res.send(result);
@@ -201,6 +256,23 @@ async function run() {
       res.send(result);
     });
 
+    //get feedback
+    app.get("/feedbacks", async (req, res) => {
+      try {
+        const result = await feedbackCollection.find().toArray();
+        res.send(result);
+      } catch (err) {
+        console.error("Error fetching feedbacks:", err);
+        res.status(500).send({ error: "Failed to fetch feedbacks" });
+      }
+    });
+
+    app.get("/users", async (req, res) => {
+      const email = req.query.email;
+      const user = await usersCollection.findOne({ email });
+      res.send(user);
+    });
+
     // POST /jwt
     app.post("/jwt", (req, res) => {
       const user = req.body; // expects: { email }
@@ -216,7 +288,6 @@ async function run() {
         const paymentIntent = await stripe.paymentIntents.create({
           amount,
           currency: "usd",
-          // Optional: metadata, receipt_email, etc.
         });
         res.send({ clientSecret: paymentIntent.client_secret });
       } catch (error) {
@@ -322,52 +393,79 @@ async function run() {
     });
 
     // PUT: Update confirmation status
-    app.put("/participant/confirm/:id", async (req, res) => {
-      const id = req.params.id;
-      const result = await participantCollection.updateOne(
-        { _id: new ObjectId(id) },
-        { $set: { confirmationStatus: "confirmed" } }
-      );
-      res.send(result);
-    });
+    app.put(
+      "/participant/confirm/:id",
+      verifyJWT,
+      verifyAdmin,
+      async (req, res) => {
+        const id = req.params.id;
+        const result = await participantCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { confirmationStatus: "confirmed" } }
+        );
+        res.send(result);
+      }
+    );
 
     //save user on DB
 
     app.put("/users/:email", async (req, res) => {
       const email = req.params.email;
-      const user = req.body;
+      const {
+        displayName, // from frontend: firstName + lastName combined
+        photoURL,
+        contact,
+        organization,
+        specialty,
+        bio,
+        role, // frontend sends this as "admin", but we ignore it here to preserve existing
+      } = req.body;
 
       const query = { email };
 
-      const existingUser = await usersCollection.findOne(query);
+      try {
+        const existingUser = await usersCollection.findOne(query);
 
-      if (existingUser) {
-        // Update existing user without touching role
-        const updateDoc = {
-          $set: {
-            name: user.name,
-            photoURL: user.photoURL,
-            contact: user.contact,
-          },
-        };
-        const result = await usersCollection.updateOne(query, updateDoc);
-        return res.send(result);
-      } else {
-        // Create new user with default role if user doesn't exist
-        const newUser = {
-          name: user.name,
-          email: user.email,
-          photoURL: user.photoURL,
-          contact: user.contact,
-          role: "user", // default
-        };
-        const result = await usersCollection.insertOne(newUser);
-        return res.send(result);
+        if (existingUser) {
+          // Build the update document without touching the role
+          const updateDoc = {
+            $set: {
+              name: displayName || existingUser.name,
+              photoURL: photoURL || existingUser.photoURL,
+              contact: contact || existingUser.contact,
+              organization: organization || existingUser.organization,
+              specialty: specialty || existingUser.specialty,
+              bio: bio || existingUser.bio,
+              // NO role here to preserve it
+            },
+          };
+
+          const result = await usersCollection.updateOne(query, updateDoc);
+          return res.send(result);
+        } else {
+          // Insert new user with default role 'user' (or whatever your logic is)
+          const newUser = {
+            name: displayName || null,
+            email,
+            photoURL: photoURL || null,
+            contact: contact || null,
+            organization: organization || null,
+            specialty: specialty || null,
+            bio: bio || null,
+            role: "user", // default role for new users
+          };
+
+          const result = await usersCollection.insertOne(newUser);
+          return res.send(result);
+        }
+      } catch (error) {
+        console.error("Error updating or inserting user:", error);
+        return res.status(500).send({ error: "Internal server error" });
       }
     });
 
     //admin profile update api
-    app.put("/users/:email", async (req, res) => {
+    app.put("/users/:email", verifyJWT, verifyAdmin, async (req, res) => {
       const email = req.params.email;
       const user = req.body;
 
