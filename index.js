@@ -110,7 +110,7 @@ async function run() {
     });
 
     //get role
-    app.get("/users/:email", verifyJWT, async (req, res) => {
+    app.get("/users/role/:email", verifyJWT, async (req, res) => {
       const email = req.params.email;
       const user = await usersCollection.findOne({ email });
       res.send(user || {});
@@ -269,8 +269,12 @@ async function run() {
 
     app.get("/users", async (req, res) => {
       const email = req.query.email;
+     
       const user = await usersCollection.findOne({ email });
+     
       res.send(user);
+      
+      
     });
 
     // POST /jwt
@@ -355,23 +359,7 @@ async function run() {
       res.send(result);
     });
 
-    app.put("/participant/profile/:email", async (req, res) => {
-      const email = req.params.email;
-      const { name, image, contact } = req.body;
-
-      const result = await usersCollection.updateOne(
-        { email },
-        {
-          $set: {
-            name,
-            image,
-            contact,
-          },
-        }
-      );
-
-      res.send(result);
-    });
+    
 
     //update user info
     app.put("/participant/profile/:email", async (req, res) => {
@@ -409,7 +397,7 @@ async function run() {
 
     //save user on DB
 
-    app.put("/users/:email", async (req, res) => {
+    app.put("/users/admin/:email", async (req, res) => {
       const email = req.params.email;
       const {
         displayName, // from frontend: firstName + lastName combined
@@ -463,27 +451,29 @@ async function run() {
         return res.status(500).send({ error: "Internal server error" });
       }
     });
-
-    //admin profile update api
-    app.put("/users/:email", verifyJWT, verifyAdmin, async (req, res) => {
+    app.put("/users/:email", async (req, res) => {
       const email = req.params.email;
       const user = req.body;
+      
 
       const query = { email };
       const updateDoc = {
         $set: {
-          name: user.name,
-          photoURL: user.photoURL,
+          name: user.displayName,
+          role: user.role,
           contact: user.contact,
-          role: user.role || "user",
+          bio:user.bio
         },
       };
+      
 
       const options = { upsert: true };
+
       const result = await usersCollection.updateOne(query, updateDoc, options);
       res.send(result);
     });
 
+    
     //Update a specific camp
     app.put("/update-camp/:id", async (req, res) => {
       const campId = req.params.id;
@@ -566,12 +556,12 @@ async function run() {
       });
     });
 
-    await client.connect();
+    // await client.connect();
     // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!"
-    );
+    // await client.db("admin").command({ ping: 1 });
+    // console.log(
+    //   "Pinged your deployment. You successfully connected to MongoDB!"
+    // );
   } finally {
     // Ensures that the client will close when you finish/error
     //await client.close();
